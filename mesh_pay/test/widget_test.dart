@@ -214,7 +214,9 @@ void main() {
   });
 
   testWidgets('MainScaffold lays out the inline status action', (WidgetTester tester) async {
-    await B.init();
+    await tester.runAsync(() async {
+      await B.init(loadPersisted: false);
+    });
     B.tab.value = 0;
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
