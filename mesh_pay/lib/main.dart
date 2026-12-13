@@ -54,6 +54,27 @@ class _MainScaffoldState extends State<MainScaffold> {
   bool _payRunning = false;
   bool _balanceRunning = false;
 
+  @override
+  void initState() {
+    super.initState();
+    B.addListener(_onBackendUpdate);
+    B.startNearbyIfPermitted();
+  }
+
+  @override
+  void dispose() {
+    B.removeListener(_onBackendUpdate);
+    super.dispose();
+  }
+
+  void _onBackendUpdate() {
+    final msg = B.incomingBanner;
+    if (msg != null && mounted) {
+      B.dismissIncomingBanner();
+      showNeoPopSnack(context, msg);
+    }
+  }
+
   void _openHistory() {
     Navigator.push(
       context,

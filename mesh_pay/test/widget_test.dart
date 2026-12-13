@@ -24,18 +24,22 @@ void main() {
 
   group('MeshPay backend crypto & settlement', () {
     setUp(() async {
-      await B.init();
+      await B.init(loadPersisted: false);
       B.txns.clear();
       B.logs.clear();
       B.settled.clear();
       B.inflight.clear();
       B.uploaded.clear();
       B.claimed.clear();
+      B.acked.clear();
+      B.relayPool.clear();
       for (final box in B.inbox) {
         box.clear();
       }
       B.acc['A']!.bal = 5000;
       B.acc['B']!.bal = 3000;
+      B.acc['B']!.salt = null;
+      B.acc['B']!.hash = null;
       B.me = 'A';
       await B.setPin('A', '1234');
     });
@@ -78,14 +82,51 @@ void main() {
       B.timer?.cancel();
       B.timer = null;
     });
+
+    test('remote P2P packet from another phone credits Anjaney once and rejects replay', () async {
+      // Simulate Phone 1 (Shubhanshu = B) sealing a packet with his own PBKDF2 hash
+      final saltB = B.rb(16);
+      final hashB = await B.hashPin('4321', saltB);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final pkt = await B.seal({
+        'tx': 'deadbeef',
+        's': 'B',
+        'r': 'A',
+        'a': 250,
+        't': now,
+        'e': now + 300000,
+        'n': 'nonce1',
+        'pin': '4321',
+        'pinSalt': saltB,
+        'pinHash': hashB,
+        'memo': 'Dinner',
+      }, memo: 'Dinner');
+
+      // Phone 2 (logged in as Anjaney = A, without B's local PIN) receives pkt
+      B.me = 'A';
+      final res1 = await B.settle(pkt, fromRemotePeer: true);
+      expect(res1.code, 200);
+      expect(B.acc['A']!.bal, 5250);
+      expect(B.acc['B']!.bal, 2750);
+      expect(B.txns.any((t) => t.tx == 'deadbeef' && t.to == 'A' && t.status == 'SUCCESS'), isTrue);
+
+      // Replaying the same packet is dropped
+      final res2 = await B.settle(pkt, fromRemotePeer: true);
+      expect(res2.code, 409);
+      expect(B.acc['A']!.bal, 5250);
+    });
   });
 
   testWidgets('MeshPayApp renders NeoPOP onboarding flow and all main screens without layout errors',
       (WidgetTester tester) async {
     await tester.runAsync(() async {
-      await B.init();
+      await B.init(loadPersisted: false);
       B.txns.clear();
       B.logs.clear();
+      B.settled.clear();
+      B.claimed.clear();
+      B.acked.clear();
+      B.relayPool.clear();
       await B.setPin('A', '1234');
     });
     B.onboardingDone = false;

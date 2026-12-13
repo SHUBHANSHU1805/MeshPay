@@ -12,12 +12,14 @@ class SessionRunningCard extends StatelessWidget {
   final Txn txn;
   final bool isOnlineDirect;
   final VoidCallback onWatchInMesh;
+  final VoidCallback? onContinueInBackground;
 
   const SessionRunningCard({
     super.key,
     required this.txn,
     required this.isOnlineDirect,
     required this.onWatchInMesh,
+    this.onContinueInBackground,
   });
 
   @override
@@ -84,6 +86,13 @@ class SessionRunningCard extends StatelessWidget {
               leadingIcon: Icons.hub,
               onTap: onWatchInMesh,
             ),
+            if (B.nearby.isRunning && onContinueInBackground != null) ...[
+              const SizedBox(height: 10),
+              NeoPopPrimaryButton(
+                text: 'Done (Auto-Sync in Mesh)',
+                onTap: onContinueInBackground,
+              ),
+            ],
           ],
         ],
       ),

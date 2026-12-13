@@ -259,9 +259,10 @@ class _PayScreenState extends State<PayScreen> {
                 txn: activeTxn,
                 isOnlineDirect: _isOnlineSession,
                 onWatchInMesh: () {
-                  setState(() => _transitionPhase(_PaySessionPhase.idle));
+                  _dismissResult(clearAll: true);
                   widget.onNavigateMesh();
                 },
+                onContinueInBackground: () => _dismissResult(clearAll: true),
               ),
             _PaySessionPhase.success when activeTxn != null => SessionSuccessCard(
                 resultText: activeTxn.reply,
@@ -316,11 +317,28 @@ class _PayScreenState extends State<PayScreen> {
                 ],
               ),
               const SizedBox(height: 20),
+              if (B.nearby.isSupportedPlatform && !B.nearby.isRunning) ...[
+                StatusBanner(
+                  title: 'Nearby P2P radio off',
+                  message: 'Enable Bluetooth & Location to send/receive across phones offline.',
+                  actionLabel: 'Enable',
+                  accent: NeoPopColors.warn,
+                  icon: Icons.bluetooth_searching,
+                  onAction: () => B.enableNearbyMesh(),
+                ),
+                const SizedBox(height: 10),
+              ],
               StatusBanner(
-                title: B.online ? 'Online direct mode' : 'Offline mesh ready',
+                title: B.online
+                    ? 'Online direct mode'
+                    : B.nearby.isRunning
+                        ? 'Nearby mesh · ${B.nearby.connectedPeers.length} peer(s)'
+                        : 'Offline mesh ready',
                 message: B.online
                     ? 'Payments settle immediately with the server.'
-                    : 'No internet. Packets seal with AES-256-GCM and gossip via phones.',
+                    : B.nearby.isRunning
+                        ? 'P2P radio active (${B.cur.name}). Packets sync automatically.'
+                        : 'No internet. Packets seal with AES-256-GCM and gossip via layers.',
                 actionLabel: B.online ? 'Go Offline' : 'Go Online',
                 accent: B.online ? NeoPopColors.success : NeoPopColors.accent,
                 icon: B.online ? Icons.wifi : Icons.wifi_off,
