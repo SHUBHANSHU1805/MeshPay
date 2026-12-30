@@ -1,0 +1,15 @@
+name: meshpay_backend
+description: Phase 1 backend API and double-entry ledger for MeshPay.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  cryptography: ^2.7.0
+  shelf: ^1.4.2
+  shelf_router: ^1.1.4
+
+dev_dependencies:
+  test: ^1.25.0
