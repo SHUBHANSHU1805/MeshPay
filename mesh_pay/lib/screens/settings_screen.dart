@@ -35,6 +35,53 @@ class SettingsScreen extends StatelessWidget {
     if (context.mounted) showNeoPopSnack(context, 'PIN changed');
   }
 
+  Future<void> _configureServer(BuildContext context) async {
+    final ctrl = TextEditingController(text: B.api.baseUrl);
+    final pubKey = B.deviceCrypto.publicKeyB64 ?? 'Not generated yet';
+    final shortKey = pubKey.length > 20 ? '${pubKey.substring(0, 20)}…' : pubKey;
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        backgroundColor: NeoPopColors.surfaceHigh,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: NeoPopColors.border)),
+        title: Text('Backend Server & Key', style: NeoPopType.titleLarge),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Ed25519 Device Key: $shortKey', style: NeoPopType.mono.copyWith(fontSize: 11, color: NeoPopColors.accent)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              cursorColor: NeoPopColors.accent,
+              style: NeoPopType.bodyMedium.copyWith(color: NeoPopColors.textPrimary),
+              decoration: const InputDecoration(
+                labelText: 'Backend URL (optional)',
+                hintText: 'http://192.168.1.10:8080',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dc),
+            child: Text('Cancel', style: NeoPopType.labelLarge.copyWith(color: NeoPopColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dc, ctrl.text),
+            child: Text('Save', style: NeoPopType.labelLarge.copyWith(color: NeoPopColors.accent)),
+          ),
+        ],
+      ),
+    );
+    if (saved != null) {
+      await B.setServerUrl(saved);
+      if (context.mounted) {
+        showNeoPopSnack(context, 'Server: ${B.serverStatus ?? 'Updated'}');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: B,
@@ -107,6 +154,13 @@ class SettingsScreen extends StatelessWidget {
                   title: 'Change UPI PIN',
                   subtitle: 'Salted PBKDF2 hash (120,000 rounds)',
                   onTap: () => _changePin(context),
+                ),
+                const SizedBox(height: 10),
+                _ShortcutRow(
+                  icon: Icons.cloud_sync_outlined,
+                  title: 'Backend Server & Device Key',
+                  subtitle: B.serverStatus ?? (B.api.isConfigured ? B.api.baseUrl : 'Offline only · Ed25519 key ready'),
+                  onTap: () => _configureServer(context),
                 ),
                 const SizedBox(height: 10),
                 _ShortcutRow(

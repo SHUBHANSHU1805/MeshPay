@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../backend.dart';
 import '../theme/neopop_theme.dart';
 import '../widgets/neopop_components.dart';
@@ -25,8 +26,10 @@ class ScanScreen extends StatefulWidget {
 class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _sweepCtrl;
   final _uriCtrl = TextEditingController();
+  MobileScannerController? _camCtrl;
   String? _uriError;
   bool _detected = false;
+  bool _cameraActive = false;
 
   @override
   void initState() {
@@ -37,8 +40,23 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _sweepCtrl.dispose();
+    _camCtrl?.dispose();
     _uriCtrl.dispose();
     super.dispose();
+  }
+
+  void _toggleCamera() {
+    setState(() {
+      if (_cameraActive) {
+        _camCtrl?.dispose();
+        _camCtrl = null;
+        _cameraActive = false;
+      } else {
+        _camCtrl = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
+        _cameraActive = true;
+        _uriError = null;
+      }
+    });
   }
 
   Future<void> _acceptRaw(String raw) async {
@@ -82,35 +100,63 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
                 child: SizedBox(
                   width: 240,
                   height: 240,
-                  child: AnimatedBuilder(
-                    animation: _sweepCtrl,
-                    builder: (context, _) => CustomPaint(
-                      painter: _ViewfinderPainter(
-                        sweep: _sweepCtrl.value,
-                        detected: _detected,
-                      ),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.qr_code_2,
-                              size: 72,
-                              color: _detected ? NeoPopColors.accent : NeoPopColors.textSecondary,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_cameraActive && _camCtrl != null)
+                        ClipRect(
+                          child: MobileScanner(
+                            controller: _camCtrl!,
+                            onDetect: (capture) {
+                              if (_detected) return;
+                              final raw = capture.barcodes.firstOrNull?.rawValue;
+                              if (raw != null && raw.isNotEmpty) {
+                                _acceptRaw(raw);
+                              }
+                            },
+                          ),
+                        ),
+                      IgnorePointer(
+                        child: AnimatedBuilder(
+                          animation: _sweepCtrl,
+                          builder: (context, _) => CustomPaint(
+                            painter: _ViewfinderPainter(
+                              sweep: _sweepCtrl.value,
+                              detected: _detected,
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _detected ? 'QR DETECTED' : 'TAP A NODE QR OR PASTE URI',
-                              style: NeoPopType.labelSmall.copyWith(
-                                color: _detected ? NeoPopColors.accent : NeoPopColors.textMuted,
-                              ),
-                            ),
-                          ],
+                            child: _cameraActive
+                                ? null
+                                : Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.qr_code_2,
+                                          size: 72,
+                                          color: _detected ? NeoPopColors.accent : NeoPopColors.textSecondary,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          _detected ? 'QR DETECTED' : 'TAP CAMERA OR NODE QR',
+                                          style: NeoPopType.labelSmall.copyWith(
+                                            color: _detected ? NeoPopColors.accent : NeoPopColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 14),
+              NeoPopSecondaryButton(
+                text: _cameraActive ? 'Stop Camera Scanner' : 'Open Camera Scanner',
+                leadingIcon: _cameraActive ? Icons.videocam_off : Icons.camera_alt,
+                onTap: _toggleCamera,
               ),
               const SizedBox(height: 24),
               Text('NEARBY MESHPAY NODES', style: NeoPopType.labelMedium.copyWith(color: NeoPopColors.accent)),

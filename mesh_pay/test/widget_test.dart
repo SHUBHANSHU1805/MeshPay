@@ -115,6 +115,22 @@ void main() {
       expect(res2.code, 409);
       expect(B.acc['A']!.bal, 5250);
     });
+
+    test('createSignedMeshEnvelope signs with Ed25519 without leaking PIN', () async {
+      final env = await B.createSignedMeshEnvelope(
+        txId: 'tx_sig_1',
+        recipientUpi: 'anjaney@meshpay',
+        amountPaise: 15000,
+        memo: 'Auto',
+      );
+      expect(env['payload']!.contains('pin'), isFalse);
+      final ok = await B.deviceCrypto.verifyBase64(
+        messageBytes: env['payload']!.codeUnits,
+        signatureB64: env['signatureB64']!,
+        publicKeyB64: env['senderPublicKeyB64']!,
+      );
+      expect(ok, isTrue);
+    });
   });
 
   testWidgets('MeshPayApp renders NeoPOP onboarding flow and all main screens without layout errors',

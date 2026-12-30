@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_client.dart';
+import 'device_crypto.dart';
 import 'nearby_mesh.dart';
 
 final aes = AesGcm.with256bits();
@@ -116,6 +118,9 @@ class Backend extends ChangeNotifier {
   late SecretKey key;
   final rnd = Random.secure();
   final nearby = NearbyMeshService();
+  final deviceCrypto = DeviceCrypto();
+  final api = MeshPayApiClient();
+  String? serverStatus;
 
   final acc = <String, Account>{
     'A': Account('A', 'Anjaney', 'anjaney@meshpay', 5000),
@@ -141,9 +146,11 @@ class Backend extends ChangeNotifier {
   Account get cur => acc[me]!;
 
   Future<void> init({bool loadPersisted = true}) async {
-    // Deterministic shared cluster key so all 3 APK installs can decrypt and verify packets.
+    // Deterministic shared cluster key kept only for legacy local P2P demo compatibility.
+    // New backend/bridge flows authenticate via per-device Ed25519 signatures (deviceCrypto).
     final digest = await Sha256().hash(utf8.encode('meshpay-offline-cluster-v1-key'));
     key = SecretKey(digest.bytes);
+    await deviceCrypto.init();
     if (loadPersisted) {
       await _loadState();
     }
@@ -155,6 +162,8 @@ class Backend extends ChangeNotifier {
       final raw = prefs.getString(_prefsKey);
       if (raw == null || raw.isEmpty) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
+      final savedServer = data['serverUrl'] as String?;
+      if (savedServer != null) api.baseUrl = savedServer;
       onboardingDone = (data['onboardingDone'] as bool?) ?? false;
       online = (data['online'] as bool?) ?? false;
       final savedMe = data['me'] as String?;
@@ -207,6 +216,7 @@ class Backend extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final payload = {
+        'serverUrl': api.baseUrl,
         'onboardingDone': onboardingDone,
         'online': online,
         'me': me,
@@ -226,6 +236,43 @@ class Backend extends ChangeNotifier {
       };
       await prefs.setString(_prefsKey, jsonEncode(payload));
     } catch (_) {}
+  }
+
+  Future<void> setServerUrl(String url) async {
+    api.baseUrl = url.trim();
+    serverStatus = api.isConfigured ? 'Checking…' : 'Offline only';
+    notifyListeners();
+    if (api.isConfigured) {
+      final res = await api.getHealth();
+      serverStatus = (res != null && res.ok) ? 'Connected' : 'Unreachable (using offline mesh)';
+    }
+    await _saveState();
+    notifyListeners();
+  }
+
+  /// Signs a canonical payment envelope using this device's hardware-backed
+  /// Ed25519 key (no PIN or PIN hash is ever included in the envelope).
+  Future<Map<String, String>> createSignedMeshEnvelope({
+    required String txId,
+    required String recipientUpi,
+    required int amountPaise,
+    String memo = '',
+    Duration ttl = const Duration(minutes: 5),
+  }) async {
+    final payloadJson = jsonEncode({
+      'tx': txId,
+      'from': cur.upi,
+      'to': recipientUpi.trim().toLowerCase(),
+      'amountPaise': amountPaise,
+      'expiresAtMs': DateTime.now().add(ttl).millisecondsSinceEpoch,
+      'memo': memo,
+    });
+    final sigB64 = await deviceCrypto.signBase64(utf8.encode(payloadJson));
+    return {
+      'payload': payloadJson,
+      'signatureB64': sigB64,
+      'senderPublicKeyB64': deviceCrypto.publicKeyB64 ?? '',
+    };
   }
 
   Future<void> startNearbyIfPermitted() async {
